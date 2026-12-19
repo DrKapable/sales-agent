@@ -7,6 +7,19 @@ export const maxDuration = 60;
 const SENDER = "1260548193811505";
 const CURRENT_TEMPLATE = "walima_date_change_dec28";
 const CONFIRMATION_TEMPLATE = "walima_rsvp_card_venue";
+const ADMIN_TEMPLATE = "walima_rsvp_card";
+const ADMIN_BODY = `Dear {{1}},
+
+Your personalised invitation to our Walima is attached.
+
+Date: Monday, 28 December 2026
+Time: 15:30 hrs
+Venue: Lota Lodge, Lusaka, Zambia
+
+Directions: https://maps.app.goo.gl/B5ZgV11QnihX44og7
+Invitation and RSVP: https://juma-zabibu.medmindslc.online/
+
+We look forward to celebrating with you, in shaa Allah.`;
 const WABA = "27665017719858325";
 const CONFIRMATION_BODY = `Dear {{1}},
 
@@ -21,26 +34,42 @@ Invitation details: https://juma-zabibu.medmindslc.online/
 
 We look forward to celebrating with you, in shaa Allah.`;
 type TemplateRecord = {name?:string;status?:string;language?:string;components?:{type?:string;format?:string;text?:string}[]};
+type ReadyTemplate = {name:string;status:string;language:string;message:string};
 function normalized(text:string) { return text.replace(/\r\n/g,"\n").trim(); }
-async function chooseTemplate(version:string,auth:Record<string,string>):Promise<string>{
-  // Preserve the already working template until Meta approves the exact revised copy.
-  // Never select the old 4 December version of the RSVP card, even if it was approved.
+async function lookupTemplate(version:string,auth:Record<string,string>,name:string):Promise<TemplateRecord|undefined> {
+  const query=new URLSearchParams({name,fields:"name,status,language,components",limit:"20"});
+  const response=await fetch(`https://graph.facebook.com/${version}/${WABA}/message_templates?${query}`,{headers:auth,signal:AbortSignal.timeout(5000),redirect:"error",cache:"no-store"});
+  if(!response.ok) throw new Error("template check unavailable");
+  const data=await response.json() as {data?:TemplateRecord[]};
+  return data.data?.find(t=>t.name===name && t.language==="en");
+}
+function approvedWithImage(t:TemplateRecord|undefined):t is TemplateRecord {
+  return !!t && t.status==="APPROVED" && !!t.components?.some(c=>c.type==="HEADER" && c.format==="IMAGE");
+}
+function describe(t:TemplateRecord):ReadyTemplate {
+  const body=t.components?.find(c=>c.type==="BODY")?.text ?? "";
+  const footer=t.components?.find(c=>c.type==="FOOTER")?.text;
+  return {name:t.name!,status:t.status!,language:t.language!,message:[body,footer].filter(Boolean).join("\n\n")};
+}
+async function chooseTemplate(version:string,auth:Record<string,string>,admin:boolean):Promise<ReadyTemplate|undefined>{
+  const name=admin?ADMIN_TEMPLATE:CONFIRMATION_TEMPLATE, body=admin?ADMIN_BODY:CONFIRMATION_BODY;
   try {
-    const query = new URLSearchParams({name:CONFIRMATION_TEMPLATE,fields:"name,status,language,components",limit:"20"});
-    const result=await fetch(`https://graph.facebook.com/${version}/${WABA}/message_templates?${query}`,{headers:auth,signal:AbortSignal.timeout(5000),redirect:"error",cache:"no-store"});
-    if(!result.ok) {console.warn("Walima template approval check unavailable",result.status);return CURRENT_TEMPLATE;}
-    const data=await result.json() as {data?:TemplateRecord[]};
-    const approved=data.data?.find(t=>t.name===CONFIRMATION_TEMPLATE && t.status==="APPROVED" && t.language==="en" &&
-      t.components?.some(c=>c.type==="HEADER" && c.format==="IMAGE") &&
-      t.components?.some(c=>c.type==="BODY" && typeof c.text==="string" && normalized(c.text)===normalized(CONFIRMATION_BODY)));
-    if(approved) return CONFIRMATION_TEMPLATE;
-  } catch {console.warn("Walima template approval check unavailable");}
-  return CURRENT_TEMPLATE;
+    const preferred=await lookupTemplate(version,auth,name);
+    const preferredBody=preferred?.components?.find(c=>c.type==="BODY")?.text;
+    const safeFooter=preferred?.components?.find(c=>c.type==="FOOTER")?.text ?? "";
+    if(approvedWithImage(preferred) && typeof preferredBody==="string" && normalized(preferredBody)===normalized(body) && !safeFooter.includes("4 December")) return describe(preferred);
+  } catch {console.warn("Walima preferred template approval check unavailable");}
+  if(!admin) return {name:CURRENT_TEMPLATE,status:"APPROVED",language:"en",message:""};
+  try {
+    const fallback=await lookupTemplate(version,auth,CURRENT_TEMPLATE);
+    if(approvedWithImage(fallback)) return describe(fallback);
+  } catch {console.warn("Walima fallback template approval check unavailable");}
+  return undefined;
 }
 const CARD_URL = "https://juma-zabibu.medmindslc.online/api/invitation-card";
 const headers = {"Cache-Control":"private, no-store"};
 const idPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
-type Result = {messageId?:string; uncertain?:boolean; error?:string};
+type Result = {messageId?:string; uncertain?:boolean; error?:string; template?:ReadyTemplate};
 const reply = (body:Result,status=200) => Response.json(body,{status,headers});
 
 export async function POST(request:Request) {
@@ -53,9 +82,16 @@ export async function POST(request:Request) {
   if (Buffer.byteLength(raw)>2048) return reply({error:"payload too large",uncertain:false},413);
   const expected = createHmac("sha256",secret).update("walima-card-v1."+stamp+"."+raw).digest("hex");
   if(!timingSafeEqual(Buffer.from(expected,"hex"),Buffer.from(signature,"hex"))) return reply({error:"unauthorized",uncertain:false},401);
-  let input: {requestId:string; phone:string; name:string; attendance:string; side:string; count:number};
+  let input: {action?:string; purpose?:string; requestId:string; phone:string; name:string; attendance:string; side:string; count:number};
   try { input = JSON.parse(raw); } catch { return reply({error:"invalid payload",uncertain:false},400); }
-  if(!input || typeof input!=="object" || typeof input.requestId!=="string" || !idPattern.test(input.requestId) ||
+  if(input && typeof input==="object" && input.action==="status") {
+    if(Object.keys(input).length!==1) return reply({error:"invalid status request",uncertain:false},400);
+    const token=process.env.WHATSAPP_ACCESS_TOKEN, version=process.env.WHATSAPP_GRAPH_VERSION;
+    if(!token || !version || !/^v\d+\.\d+$/.test(version)) return reply({error:"relay unavailable",uncertain:false},503);
+    const template=await chooseTemplate(version,{Authorization:`Bearer ${token}`},true);
+    return template?reply({template}):reply({error:"No verified approved WhatsApp template available",uncertain:false},503);
+  }
+  if(!input || typeof input!=="object" || input.action!==undefined || (input.purpose!==undefined && input.purpose!=="admin") || typeof input.requestId!=="string" || !idPattern.test(input.requestId) ||
     typeof input.phone!=="string" || !/^[1-9]\d{7,14}$/.test(input.phone) ||
     typeof input.name!=="string" || input.name.trim().length<2 || input.name.length>120 || /[\x00-\x1f\x7f]/.test(input.name) ||
     !["attending","declined"].includes(input.attendance) || !["groom","bride","neither"].includes(input.side) ||
@@ -91,9 +127,10 @@ export async function POST(request:Request) {
     const upload=await fetch(root+"/media",{method:"POST",headers:auth,body:form,signal:AbortSignal.timeout(15000),redirect:"error",cache:"no-store"});
     const uploaded=await upload.json() as {id?:string;error?:{code?:number}};
     if(!upload.ok || !uploaded.id) {console.warn("Walima relay media rejected",uploaded.error?.code??upload.status);throw new Error("media rejected");}
-    const template=await chooseTemplate(version,auth);
+    const template=await chooseTemplate(version,auth,input.purpose==="admin");
+    if(!template) throw new Error("No approved template available");
     attempted=true;
-    const response=await fetch(root+"/messages",{method:"POST",headers:{...auth,"Content-Type":"application/json"},signal:AbortSignal.timeout(15000),redirect:"error",cache:"no-store",body:JSON.stringify({messaging_product:"whatsapp",recipient_type:"individual",to:input.phone,type:"template",template:{name:template,language:{code:"en"},components:[{type:"header",parameters:[{type:"image",image:{id:uploaded.id}}]},{type:"body",parameters:[{type:"text",text:input.name}]}]}})});
+    const response=await fetch(root+"/messages",{method:"POST",headers:{...auth,"Content-Type":"application/json"},signal:AbortSignal.timeout(15000),redirect:"error",cache:"no-store",body:JSON.stringify({messaging_product:"whatsapp",recipient_type:"individual",to:input.phone,type:"template",template:{name:template.name,language:{code:"en"},components:[{type:"header",parameters:[{type:"image",image:{id:uploaded.id}}]},{type:"body",parameters:[{type:"text",text:input.name}]}]}})});
     const sent=await response.json() as {messages?:{id:string}[];error?:{code?:number}};
     if(!response.ok) {
       if(response.status>=400 && response.status<500 && sent.error) attempted=false;
@@ -104,7 +141,7 @@ export async function POST(request:Request) {
     if(!messageId || !messageId.startsWith("wamid.")) throw new Error("message acknowledgement unavailable");
     try { await sql`UPDATE walima_card_relay_deliveries SET status='accepted',message_id=${messageId},updated_at=NOW() WHERE id=${id}`; }
     catch { console.error("Walima relay acknowledgement storage failed"); }
-    return reply({messageId});
+    return reply({messageId,template});
   } catch {
     if(claimed) { try { await sql`UPDATE walima_card_relay_deliveries SET status=${attempted?"unknown":"failed"},updated_at=NOW() WHERE id=${id} AND status='sending'`; } catch { console.error("Walima relay status storage failed"); } }
     return reply({error:"card delivery unsuccessful",uncertain:attempted},503);
