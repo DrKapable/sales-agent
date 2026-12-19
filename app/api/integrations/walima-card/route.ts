@@ -7,7 +7,7 @@ export const maxDuration = 60;
 const SENDER = "1260548193811505";
 const CURRENT_TEMPLATE = "walima_date_change_dec28";
 const CONFIRMATION_TEMPLATE = "walima_rsvp_card_venue";
-const ADMIN_TEMPLATE = "walima_rsvp_card";
+const ADMIN_TEMPLATE = "walima_invitation_dec28";
 const ADMIN_BODY = `Dear {{1}},
 
 Your personalised invitation to our Walima is attached.
