@@ -5,7 +5,38 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 const SENDER = "1260548193811505";
-const TEMPLATE = "walima_date_change_dec28";
+const CURRENT_TEMPLATE = "walima_date_change_dec28";
+const CONFIRMATION_TEMPLATE = "walima_rsvp_card_venue";
+const WABA = "27665017719858325";
+const CONFIRMATION_BODY = `Dear {{1}},
+
+Thank you for responding to our Walima invitation. Your personalised invitation card is attached.
+
+Date: Monday, 28 December 2026
+Time: 15:30 hrs
+Venue: Lota Lodge, Lusaka, Zambia
+
+Directions: https://maps.app.goo.gl/B5ZgV11QnihX44og7
+Invitation details: https://juma-zabibu.medmindslc.online/
+
+We look forward to celebrating with you, in shaa Allah.`;
+type TemplateRecord = {name?:string;status?:string;language?:string;components?:{type?:string;format?:string;text?:string}[]};
+function normalized(text:string) { return text.replace(/\r\n/g,"\n").trim(); }
+async function chooseTemplate(version:string,auth:Record<string,string>):Promise<string>{
+  // Preserve the already working template until Meta approves the exact revised copy.
+  // Never select the old 4 December version of the RSVP card, even if it was approved.
+  try {
+    const query = new URLSearchParams({name:CONFIRMATION_TEMPLATE,fields:"name,status,language,components",limit:"20"});
+    const result=await fetch(`https://graph.facebook.com/${version}/${WABA}/message_templates?${query}`,{headers:auth,signal:AbortSignal.timeout(5000),redirect:"error",cache:"no-store"});
+    if(!result.ok) {console.warn("Walima template approval check unavailable",result.status);return CURRENT_TEMPLATE;}
+    const data=await result.json() as {data?:TemplateRecord[]};
+    const approved=data.data?.find(t=>t.name===CONFIRMATION_TEMPLATE && t.status==="APPROVED" && t.language==="en" &&
+      t.components?.some(c=>c.type==="HEADER" && c.format==="IMAGE") &&
+      t.components?.some(c=>c.type==="BODY" && typeof c.text==="string" && normalized(c.text)===normalized(CONFIRMATION_BODY)));
+    if(approved) return CONFIRMATION_TEMPLATE;
+  } catch {console.warn("Walima template approval check unavailable");}
+  return CURRENT_TEMPLATE;
+}
 const CARD_URL = "https://juma-zabibu.medmindslc.online/api/invitation-card";
 const headers = {"Cache-Control":"private, no-store"};
 const idPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
@@ -60,8 +91,9 @@ export async function POST(request:Request) {
     const upload=await fetch(root+"/media",{method:"POST",headers:auth,body:form,signal:AbortSignal.timeout(15000),redirect:"error",cache:"no-store"});
     const uploaded=await upload.json() as {id?:string;error?:{code?:number}};
     if(!upload.ok || !uploaded.id) {console.warn("Walima relay media rejected",uploaded.error?.code??upload.status);throw new Error("media rejected");}
+    const template=await chooseTemplate(version,auth);
     attempted=true;
-    const response=await fetch(root+"/messages",{method:"POST",headers:{...auth,"Content-Type":"application/json"},signal:AbortSignal.timeout(15000),redirect:"error",cache:"no-store",body:JSON.stringify({messaging_product:"whatsapp",recipient_type:"individual",to:input.phone,type:"template",template:{name:TEMPLATE,language:{code:"en"},components:[{type:"header",parameters:[{type:"image",image:{id:uploaded.id}}]},{type:"body",parameters:[{type:"text",text:input.name}]}]}})});
+    const response=await fetch(root+"/messages",{method:"POST",headers:{...auth,"Content-Type":"application/json"},signal:AbortSignal.timeout(15000),redirect:"error",cache:"no-store",body:JSON.stringify({messaging_product:"whatsapp",recipient_type:"individual",to:input.phone,type:"template",template:{name:template,language:{code:"en"},components:[{type:"header",parameters:[{type:"image",image:{id:uploaded.id}}]},{type:"body",parameters:[{type:"text",text:input.name}]}]}})});
     const sent=await response.json() as {messages?:{id:string}[];error?:{code?:number}};
     if(!response.ok) {
       if(response.status>=400 && response.status<500 && sent.error) attempted=false;
@@ -78,3 +110,4 @@ export async function POST(request:Request) {
     return reply({error:"card delivery unsuccessful",uncertain:attempted},503);
   }
 }
+
