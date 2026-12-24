@@ -19,6 +19,7 @@ export type IncomingWhatsAppMessage = {
   displayPhoneNumber: string | null;
   /** WhatsApp context id when sender explicitly replies to an earlier message. */
   replyToMessageId?: string;
+  walimaAnswer?: "yes"|"no";
 };
 
 export type WhatsAppDeliveryReceipt = {
@@ -118,6 +119,8 @@ export function parseIncomingMessages(payload: unknown): IncomingWhatsAppMessage
           type?: string;
           text?: { body?: string };
           context?: { id?: string };
+          button?: { payload?: string; text?: string };
+          interactive?: { button_reply?: { id?: string; title?: string } };
           document?: { id?: string; filename?: string; mime_type?: string; caption?: string };
           image?: { id?: string; mime_type?: string; caption?: string };
           audio?: { id?: string; mime_type?: string };
@@ -126,7 +129,10 @@ export function parseIncomingMessages(payload: unknown): IncomingWhatsAppMessage
         if (!item.id || !item.from) continue;
 
         let text: string | null = null;
-        if (item.type === "text" && item.text?.body) {
+        const payload=item.button?.payload??item.interactive?.button_reply?.id;
+        const walimaAnswer=payload==="walima_dec28_yes"?"yes":payload==="walima_dec28_no"?"no":undefined;
+        if(walimaAnswer) { text=walimaAnswer==="yes"?"Yes":"No"; }
+        else if (item.type === "text" && item.text?.body) {
           text = item.text.body.trim().slice(0, 4000);
         } else if (["document", "image", "audio", "video"].includes(item.type || "")) {
           const kind = item.type as ClientAttachmentKind;
@@ -151,7 +157,8 @@ export function parseIncomingMessages(payload: unknown): IncomingWhatsAppMessage
           text,
           phoneNumberId,
           displayPhoneNumber,
-          ...(item.context?.id ? { replyToMessageId: item.context.id } : {})
+          ...(item.context?.id ? { replyToMessageId: item.context.id } : {}),
+          ...(walimaAnswer?{walimaAnswer}:{})
         });
       }
     }
