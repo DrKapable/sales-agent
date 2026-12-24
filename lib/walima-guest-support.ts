@@ -6,8 +6,10 @@ import { shouldHandleWedding, WALIMA_KNOWLEDGE, weddingFallback } from "@/lib/wa
 import { sendWhatsAppText, type IncomingWhatsAppMessage } from "@/lib/whatsapp";
 import { recordOutgoingMessageAccepted } from "@/lib/message-delivery";
 import { restoreChat } from "@/lib/chat-lifecycle";
+import {handleFinalWeddingRsvp} from "@/lib/walima-final-rsvp";
 
 export async function handleWeddingReply(message:IncomingWhatsAppMessage,isStaff:boolean) {
+  if(await handleFinalWeddingRsvp(message))return true;
   const sql=await weddingDatabase();
   const rows=await sql.query(`SELECT invitation_id,last_reply_at FROM walima_guest_context WHERE phone=$1`,[message.phone]);
   const guest=rows[0];
