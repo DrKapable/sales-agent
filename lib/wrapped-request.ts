@@ -30,7 +30,10 @@ export async function handleWrappedRequest(message:IncomingWhatsAppMessage){
 export async function recordWrappedReceipts(receipts:WhatsAppDeliveryReceipt[]){
   if(process.env.MEDMINDS_WRAPPED_WHATSAPP_ENABLED!=="true"||!receipts.length)return;
   try{
-    const db=await database();
+    if(!process.env.DATABASE_URL)return;
+    const db=sql??=neon(process.env.DATABASE_URL);
+    const ready=await db`SELECT to_regclass(\'medminds_wrapped_request_deliveries\') AS ledger`;
+    if(!ready[0]?.ledger)return; // No schema writes from unrelated delivery receipts.
     for(const r of receipts){
       if(!["sent","delivered","read","failed"].includes(r.status))continue;
       await db`UPDATE medminds_wrapped_request_deliveries SET status=${r.status},updated_at=NOW()
