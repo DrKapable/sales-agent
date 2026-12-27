@@ -28,6 +28,7 @@ export type WhatsAppDeliveryReceipt = {
   timestamp: string | null;
   recipientId: string | null;
   error: string | null;
+  errorCode?: number;
 };
 
 const redactSensitiveMetaText = (value: unknown) => {
@@ -183,7 +184,7 @@ export function parseDeliveryReceipts(payload: unknown): WhatsAppDeliveryReceipt
           status?: string;
           timestamp?: string;
           recipient_id?: string;
-          errors?: Array<{ title?: string; message?: string; error_data?: { details?: string } }>;
+          errors?: Array<{ code?: number; title?: string; message?: string; error_data?: { details?: string } }>;
         };
         if (!item.id || !item.status) continue;
         const firstError = item.errors?.[0];
@@ -195,7 +196,8 @@ export function parseDeliveryReceipts(payload: unknown): WhatsAppDeliveryReceipt
           status: item.status,
           timestamp: item.timestamp ?? null,
           recipientId: item.recipient_id ?? null,
-          error
+          error,
+          ...(typeof firstError?.code==="number" && Number.isInteger(firstError.code) && firstError.code>0 && firstError.code<10000000 ? {errorCode:firstError.code} : {})
         });
       }
     }

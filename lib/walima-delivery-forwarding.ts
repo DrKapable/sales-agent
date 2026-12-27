@@ -1,8 +1,8 @@
 import { createHmac } from "node:crypto";
 
-type DeliveryReceipt = { id: string; status: string };
+type DeliveryReceipt = { id: string; status: string; errorCode?: number };
 
-// Relay only delivery IDs and states. Guest phone numbers, chat content and
+// Relay only delivery IDs, states and numeric failure codes. Guest phone numbers, chat content and
 // attachments stay with the existing Sales webhook.
 export async function forwardWalimaDeliveryReceipts(receipts: DeliveryReceipt[]) {
   if (process.env.WALIMA_DELIVERY_FORWARDING_ENABLED !== "true") return;
@@ -10,7 +10,7 @@ export async function forwardWalimaDeliveryReceipts(receipts: DeliveryReceipt[])
   if (!secret) return;
   const statuses = receipts
     .filter((receipt) => ["sent", "delivered", "read", "failed"].includes(receipt.status))
-    .map(({ id, status }) => ({ id, status }));
+    .map(({ id, status, errorCode }) => ({ id, status, ...(status==="failed" && typeof errorCode==="number" && Number.isInteger(errorCode) && errorCode>0 && errorCode<10000000 ? {errors:[{code:errorCode}]} : {}) }));
   if (!statuses.length) return;
   const body = JSON.stringify({ entry: [{ changes: [{ value: { statuses } }] }] });
   const signature = "sha256=" + createHmac("sha256", secret).update(body).digest("hex");
