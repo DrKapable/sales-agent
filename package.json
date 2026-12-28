@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "next dev",
     "prebuild": "node scripts/build-hero-master.mjs",
-    "build": "next build",
+    "build": "node --experimental-strip-types scripts/test-wrapped-request.mjs && next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
