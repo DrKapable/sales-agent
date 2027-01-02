@@ -72,3 +72,7 @@ export async function sendEatWellTemplate(kind:Kind,recipient:string,senderId:st
  const messageId=result.messages?.[0]?.id;if(!messageId)throw Error("Meta acceptance uncertain");return {messageId};
 }
 export const textParameters=(values:string[])=>values.map(text=>({type:"text" as const,text:text.replace(/[\r\n\t]/g," ").slice(0,500)}));
+
+export async function marySenderReady(){
+ try{const {version,phone}=config();const u=new URL("https://graph.facebook.com/"+version+"/"+phone);u.searchParams.set("fields","display_phone_number");const r=await graph<{display_phone_number?:string}>(u);return r.display_phone_number?.replace(/\D/g,"")==="260762402042"}catch{return false}
+}
