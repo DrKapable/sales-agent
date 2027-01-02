@@ -12,9 +12,9 @@ export const hash=(v:string|Uint8Array)=>createHash("sha256").update(v).digest("
 export function parseClaimedReceipt(text:string,now=Date.now()){
  const t=text.trim();
  if(t.length<30||t.length>2000||!/\bairtel\s+money\b/i.test(t)||!/(?:payment|transfer|sent|transaction)/i.test(t))return null;
- const amounts=[...t.matchAll(/(?:ZMW|\bK)\s*([0-9]{1,7}(?:\.[0-9]{1,2})?)(?![\d.])/gi)].map(m=>Number(m[1]));
+ const amounts=[...t.matchAll(/(?:ZMW|\bK)\s*([0-9]{1,7}(?:\.[0-9]{1,2})?)(?!\d|\.\d)/gi)].map(m=>Number(m[1]));
  // Require explicitly labelled amount; balance and fees may otherwise be misread.
- const label=t.match(/\b(?:amount(?:\s+(?:sent|transferred|paid))?|sent|transferred|paid)\s*[:=]?\s*(?:ZMW|K)\s*(\d{1,7}(?:\.\d{1,2})?)(?![\d.])/i);
+ const label=t.match(/\b(?:amount(?:\s+(?:sent|transferred|paid))?|sent|transferred|paid)\s*[:=]?\s*(?:ZMW|K)\s*(\d{1,7}(?:\.\d{1,2})?)(?!\d|\.\d)/i);
  if(!label||!amounts.length||!Number.isFinite(Number(label[1])))return null;
  const tx=t.match(/\b(?:transaction\s*(?:id|reference|ref)|txn\s*(?:id|reference|ref)|reference\s*(?:no\.?|number))\s*[:=#-]?\s*([A-Za-z0-9]{6,40})\b/i);
  const s=t.match(/\b(?:sender(?:\s+(?:number|mobile))?|payer(?:\s+number)?|from)\s*[:=]?\s*(\+?260\d{9}|0\d{9})\b/i);
