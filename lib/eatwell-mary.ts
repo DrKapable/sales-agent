@@ -137,7 +137,10 @@ export async function handleEatWellMary(message:IncomingWhatsAppMessage){
   const previous=await session(phone);if(!explicit&&previous===null)return false;
   handled=true;
   if(await isRegisteredTeamPhone(phone))return false;
-  if(!await templatesReady())return true; // Never launch a partial automated checkout.
+  if(!await templatesReady()||!await activeDirector()){
+   if(await claim(message.id))await sendWhatsAppText(phone,"The automated Eat Well review is temporarily unavailable. Please contact MedMinds payment support at https://wa.me/260977259132 and forward your original Airtel confirmation if you have paid. Do not send another payment.",senderId).catch(()=>undefined);
+   return true; // Never launch a partial automated checkout.
+  }
   if(!await claim(message.id))return true;
   await touch(phone,explicit);
   if(explicit){await sendWhatsAppText(phone,"Thank you for choosing Eat Well, Zambia. Please forward your original Airtel Money payment confirmation or attach your receipt. No name, email or transaction details to type. We will verify the K119 in our wallet before releasing your book.",senderId).catch(()=>undefined);return true;}
@@ -154,7 +157,7 @@ export async function handleEatWellMary(message:IncomingWhatsAppMessage){
    await sendEatWellTemplate("owner",owner.phone,senderId,[{type:"body",parameters:textParameters(ownerNoticeValues(phone,parsed.amount,parsed.transaction,parsed.sender,parsed.date,proof.reference,attachment?"https://sales.medmindslc.online/api/admin/whatsapp-media/"+encodeURIComponent(attachment.mediaId):REVIEW_PAGE))},{type:"button",sub_type:"quick_reply",index:"0",parameters:[{type:"payload",payload:proof.approveToken}]},{type:"button",sub_type:"quick_reply",index:"1",parameters:[{type:"payload",payload:proof.rejectToken}]}]);
   }catch{console.warn("Eat Well owner alert acceptance uncertain");return true}
   await sendWhatsAppText(phone,"Your payment proof is awaiting independent wallet verification. We will send the book once MedMinds confirms receipt. Please do not send a second payment.",senderId).catch(()=>undefined);
- }catch{console.warn("Eat Well buyer workflow unavailable");return handled}
+ }catch{console.warn("Eat Well buyer workflow unavailable");if(handled)await sendWhatsAppText(phone,"We could not safely finish the payment review just now. Contact MedMinds payment support at https://wa.me/260977259132 with your original Airtel receipt; do not pay again.",senderId).catch(()=>undefined);return handled}
  return true;
 }
 export async function recordEatWellDeliveryReceipts(receipts:WhatsAppDeliveryReceipt[]){
