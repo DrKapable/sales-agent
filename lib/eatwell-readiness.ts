@@ -2,6 +2,7 @@ import {timingSafeEqual} from "node:crypto";
 import {getEatWellMetaTemplates,marySenderReady} from "@/lib/eatwell-mary-templates";
 import {findTeamMember,canonicalTeamPhone} from "@/lib/internal-team-registry";
 import {referralRecipients} from "@/lib/referrals";
+import {isolatedTestStatus} from "@/lib/eatwell-mary-test";
 export function authorizedStatusRead(header:string|null,secret=process.env.EATWELL_MARY_STATUS_READ_TOKEN){
  if(!secret||secret.length<32||!header)return false;
  const a=Buffer.from(header),b=Buffer.from("Bearer "+secret);
@@ -21,10 +22,10 @@ export async function bridgeReadiness(){
  }catch{return "UNAVAILABLE"}
 }
 export async function getEatWellReadiness(){
- const [templates,senderReady,director,bridge]=await Promise.all([
-  getEatWellMetaTemplates(false),marySenderReady(),findTeamMember(referralRecipients.mustafa.phone||"").catch(()=>null),bridgeReadiness()
+ const [templates,senderReady,director,bridge,test]=await Promise.all([
+  getEatWellMetaTemplates(false),marySenderReady(),findTeamMember(referralRecipients.mustafa.phone||"").catch(()=>null),bridgeReadiness(),isolatedTestStatus()
  ]);
  const directorReady=director?.active===true&&director.role==="director"&&canonicalTeamPhone(director.phone)===referralRecipients.mustafa.phone;
  const maryEnabled=process.env.EATWELL_MARY_ENABLED==="true",templateReady=templates.length===4&&templates.every(t=>t.ready);
- return {checkedAt:new Date().toISOString(),templates,approvedCount:templates.filter(t=>t.ready).length,senderReady,directorReady,bridge,maryEnabled,activationPrerequisites:templateReady&&senderReady&&directorReady&&["READY","VERIFIED_PAUSED"].includes(bridge),ready:maryEnabled&&templateReady&&senderReady&&directorReady&&bridge==="READY"};
+ return {checkedAt:new Date().toISOString(),test,templates,approvedCount:templates.filter(t=>t.ready).length,senderReady,directorReady,bridge,maryEnabled,activationPrerequisites:templateReady&&senderReady&&directorReady&&["READY","VERIFIED_PAUSED"].includes(bridge),ready:maryEnabled&&templateReady&&senderReady&&directorReady&&bridge==="READY"};
 }

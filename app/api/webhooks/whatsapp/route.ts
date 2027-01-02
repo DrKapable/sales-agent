@@ -26,6 +26,7 @@ import { forwardWalimaDeliveryReceipts } from "@/lib/walima-delivery-forwarding"
 import { handleWeddingReply } from "@/lib/walima-guest-support";
 import { handleWrappedRequest,recordWrappedReceipts } from "@/lib/wrapped-request";
 import {handleEatWellMary,recordEatWellDeliveryReceipts} from "@/lib/eatwell-mary";
+import {handleEatWellMaryTest,recordEatWellMaryTestReceipts} from "@/lib/eatwell-mary-test";
 export const maxDuration=180;
 
 const HUMAN_TAKEOVER_PREFIX = "[HUMAN TAKEOVER]";
@@ -48,7 +49,7 @@ export async function POST(request: NextRequest) {
 
   // Runs independently, preserving existing Sales message processing.
   after(() => forwardWalimaDeliveryReceipts(deliveryReceipts));
-  if(deliveryReceipts.length){after(() => recordWrappedReceipts(deliveryReceipts));after(()=>recordEatWellDeliveryReceipts(deliveryReceipts));}
+  if(deliveryReceipts.length){after(() => recordWrappedReceipts(deliveryReceipts));after(()=>recordEatWellDeliveryReceipts(deliveryReceipts));after(()=>recordEatWellMaryTestReceipts(deliveryReceipts));}
 
   after(async () => {
     for (const receipt of deliveryReceipts) {
@@ -94,6 +95,8 @@ export async function POST(request: NextRequest) {
 
         // Exact opt-in Wrapped command: do not create a Sales lead or use an AI reply.
         if(await handleWrappedRequest(message)) continue;
+        // The exact allowlisted opt-in test is independent of all payment and staff workflows.
+        if(await handleEatWellMaryTest(message))continue;
         // Signed, deterministic Eat Well purchase and director button flow; no generic lead or AI access.
         if(await handleEatWellMary(message))continue;
 

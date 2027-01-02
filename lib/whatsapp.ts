@@ -22,6 +22,8 @@ export type IncomingWhatsAppMessage = {
   walimaAnswer?: "yes"|"no";
   /** Only populated from a Meta button payload, never customer text. */
   eatwellDecision?: string;
+  /** Isolated opt-in test button payload, never accepted from typed text. */
+  eatwellTestDecision?: string;
 };
 
 export type WhatsAppDeliveryReceipt = {
@@ -135,7 +137,9 @@ export function parseIncomingMessages(payload: unknown): IncomingWhatsAppMessage
         const payload=item.button?.payload??item.interactive?.button_reply?.id;
         const walimaAnswer=payload==="walima_dec28_yes"?"yes":payload==="walima_dec28_no"?"no":undefined;
         const eatwellDecision=(item.type==="button"||item.type==="interactive")&&typeof payload==="string"&&/^ew[cr]_[A-Za-z0-9_-]{16,180}$/.test(payload)?payload:undefined;
-        if(eatwellDecision) { text="Eat Well payment review action"; }
+        const eatwellTestDecision=(item.type==="button"||item.type==="interactive")&&typeof payload==="string"&&/^ewt[cr]_[a-f0-9]{48}$/.test(payload)?payload:undefined;
+        if(eatwellTestDecision) { text="Eat Well isolated test review action"; }
+        else if(eatwellDecision) { text="Eat Well payment review action"; }
         else if(walimaAnswer) { text=walimaAnswer==="yes"?"Yes":"No"; }
         else if (item.type === "text" && item.text?.body) {
           text = item.text.body.trim().slice(0, 4000);
@@ -164,7 +168,8 @@ export function parseIncomingMessages(payload: unknown): IncomingWhatsAppMessage
           displayPhoneNumber,
           ...(item.context?.id ? { replyToMessageId: item.context.id } : {}),
           ...(walimaAnswer?{walimaAnswer}:{}),
-          ...(eatwellDecision?{eatwellDecision}:{})
+          ...(eatwellDecision?{eatwellDecision}:{}),
+          ...(eatwellTestDecision?{eatwellTestDecision}:{})
         });
       }
     }

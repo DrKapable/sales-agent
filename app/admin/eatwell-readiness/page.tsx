@@ -1,7 +1,7 @@
 "use client";
 import {useEffect,useState} from "react";
 type Row={kind:string;name:string;status:string;ready:boolean};
-type Status={checkedAt:string;templates:Row[];approvedCount:number;senderReady:boolean;directorReady:boolean;bridge:string;maryEnabled:boolean;activationPrerequisites:boolean;ready:boolean};
+type Status={test?:{enabled:boolean;expiresAt:number|null;state:string;delivery:string|null};checkedAt:string;templates:Row[];approvedCount:number;senderReady:boolean;directorReady:boolean;bridge:string;maryEnabled:boolean;activationPrerequisites:boolean;ready:boolean};
 const labels:Record<string,string>={owner:"Director payment approval",manual:"Manual payment review",buyer:"Verified PDF delivery",fallback:"Secure download fallback"};
 const style={border:"1px solid #dce4e6",borderRadius:12,padding:16,background:"#fff"};
 export default function EatWellReadiness(){
@@ -22,6 +22,7 @@ export default function EatWellReadiness(){
     {data.templates.map(t=><article key={t.kind} style={style}><h2 style={{fontSize:17,margin:"0 0 7px"}}>{labels[t.kind]||t.kind}</h2><div style={good(t.ready)}>{t.status}{t.status==="APPROVED"&&!t.ready?" · Definition mismatch":""}</div><small style={{display:"block",overflowWrap:"anywhere",marginTop:7}}>{t.name}</small></article>)}
    </section>
    <section style={{...style,marginTop:12}}><h2 style={{fontSize:18,marginTop:0}}>Security and delivery gates</h2><ul style={{lineHeight:1.9,marginBottom:8}}><li>Meta sender identity: <span style={good(data.senderReady)}>{data.senderReady?"Verified":"Unverified"}</span></li><li>Active director identity: <span style={good(data.directorReady)}>{data.directorReady?"Verified":"Unverified"}</span></li><li>Payment bridge: <span style={good(["VERIFIED_PAUSED","READY"].includes(data.bridge))}>{data.bridge==="VERIFIED_PAUSED"?"Authenticated · intentionally paused":data.bridge.replaceAll("_"," ")}</span></li><li>Mary automation flag: <span style={good(data.maryEnabled)}>{data.maryEnabled?"Enabled":"Disabled"}</span></li></ul><p style={{fontWeight:700}}>{data.ready?"Automated workflow ready.":data.activationPrerequisites?"Prerequisites verified; activation is not changed by this page.":"Keep automated sales disabled until all prerequisites are verified."}</p></section>
+  {data.test&&<section style={{...style,marginTop:12}}><h2 style={{fontSize:18,marginTop:0}}>Isolated test rehearsal</h2><p>{data.test.enabled?"Test-only rehearsal enabled":"Test-only rehearsal disabled"} · {data.test.state.replaceAll("_"," ")}</p><p>Sample delivery: {data.test.delivery||"Not sent"}. No real payment or book release.</p></section>}
   </>}
  </main>
 }
