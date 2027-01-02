@@ -35,7 +35,7 @@ let readyUntil=0;
 export async function templatesReady(now=Date.now()){
  if(readyUntil>now)return true;
  const checks=await Promise.all((Object.keys(TEMPLATE_NAMES) as Kind[]).map(async kind=>validTemplate(kind,await templateStatus(kind)))).catch(()=>[]);
- if(checks.length===4&&checks.every(Boolean)){readyUntil=now+300000;return true}return false;
+ if(checks.length===4&&checks.every(Boolean)&&await marySenderReady()){readyUntil=now+300000;return true}return false;
 }
 function samplePdf(){
  const body="BT /F1 16 Tf 60 740 Td (Eat Well, Zambia - SAMPLE ONLY) Tj 0 -25 Td (Fictional template approval sample; not the book.) Tj ET";
