@@ -20,6 +20,8 @@ export type IncomingWhatsAppMessage = {
   /** WhatsApp context id when sender explicitly replies to an earlier message. */
   replyToMessageId?: string;
   walimaAnswer?: "yes"|"no";
+  /** Only populated from a Meta button payload, never customer text. */
+  eatwellDecision?: string;
 };
 
 export type WhatsAppDeliveryReceipt = {
@@ -132,7 +134,9 @@ export function parseIncomingMessages(payload: unknown): IncomingWhatsAppMessage
         let text: string | null = null;
         const payload=item.button?.payload??item.interactive?.button_reply?.id;
         const walimaAnswer=payload==="walima_dec28_yes"?"yes":payload==="walima_dec28_no"?"no":undefined;
-        if(walimaAnswer) { text=walimaAnswer==="yes"?"Yes":"No"; }
+        const eatwellDecision=(item.type==="button"||item.type==="interactive")&&typeof payload==="string"&&/^ew[cr]_[A-Za-z0-9_-]{16,180}$/.test(payload)?payload:undefined;
+        if(eatwellDecision) { text="Eat Well payment review action"; }
+        else if(walimaAnswer) { text=walimaAnswer==="yes"?"Yes":"No"; }
         else if (item.type === "text" && item.text?.body) {
           text = item.text.body.trim().slice(0, 4000);
         } else if (["document", "image", "audio", "video"].includes(item.type || "")) {
@@ -159,7 +163,8 @@ export function parseIncomingMessages(payload: unknown): IncomingWhatsAppMessage
           phoneNumberId,
           displayPhoneNumber,
           ...(item.context?.id ? { replyToMessageId: item.context.id } : {}),
-          ...(walimaAnswer?{walimaAnswer}:{})
+          ...(walimaAnswer?{walimaAnswer}:{}),
+          ...(eatwellDecision?{eatwellDecision}:{})
         });
       }
     }
