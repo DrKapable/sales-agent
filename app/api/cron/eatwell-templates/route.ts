@@ -1,7 +1,9 @@
 import {NextResponse} from "next/server";
 import {timingSafeEqual} from "node:crypto";
 import {isAuthorizedCronRequest} from "@/lib/cron-auth";
-import {getEatWellMetaTemplates} from "@/lib/eatwell-mary-templates";
+import {getEatWellMetaTemplates,marySenderReady} from "@/lib/eatwell-mary-templates";
+import {findTeamMember,canonicalTeamPhone} from "@/lib/internal-team-registry";
+import {referralRecipients} from "@/lib/referrals";
 export const dynamic="force-dynamic";
 export const maxDuration=180;
 function authorized(request:Request){
@@ -14,8 +16,9 @@ function authorized(request:Request){
 }
 async function run(request:Request,ensure:boolean){
  if(!authorized(request))return NextResponse.json({error:"Unauthorized"},{status:401});
- const templates=await getEatWellMetaTemplates(ensure);
- return NextResponse.json({templates,ready:templates.every(t=>t.ready)},{status:templates.some(t=>t.status==="UNAVAILABLE")?502:200});
+ const [templates,senderReady,director]=await Promise.all([getEatWellMetaTemplates(ensure),marySenderReady(),findTeamMember(referralRecipients.mustafa.phone||"").catch(()=>null)]);
+ const directorReady=director?.active===true&&director.role==="director"&&canonicalTeamPhone(director.phone)===referralRecipients.mustafa.phone;
+ return NextResponse.json({templates,senderReady,directorReady,ready:senderReady&&directorReady&&templates.every(t=>t.ready)},{status:templates.some(t=>t.status==="UNAVAILABLE")?502:200});
 }
 export async function GET(request:Request){return run(request,false)}
 export async function POST(request:Request){return run(request,true)}
