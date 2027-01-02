@@ -47,7 +47,7 @@ export async function listApprovedMetaTemplates(): Promise<MetaTemplate[]> {
   const raw = await response.text();
   if (!response.ok) throw new Error(`Meta template lookup returned ${response.status}: ${JSON.stringify(sanitizeWhatsAppApiError(raw))}`);
   const data = JSON.parse(raw) as { data?: MetaTemplate[] };
-  return (data.data || []).filter((template) => template.status === "APPROVED").sort((a, b) => a.name.localeCompare(b.name));
+  return (data.data || []).filter((template) => template.status === "APPROVED" && !template.name.startsWith("medminds_eatwell_")).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export async function getApprovedMetaTemplateInventory() {
