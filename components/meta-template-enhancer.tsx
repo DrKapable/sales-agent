@@ -104,7 +104,7 @@ export function MetaTemplateEnhancer() {
     <div role="dialog" aria-modal="true" aria-label="Approved Meta templates" onClick={(event) => { if (event.target === event.currentTarget) setOpen(false); }} style={{ position: "fixed", inset: 0, zIndex: 5000, display: "grid", placeItems: "end center", background: "rgba(3,12,18,.42)", padding: "16px 12px calc(16px + env(safe-area-inset-bottom))" }}>
       <section style={{ width: "min(520px, 100%)", maxHeight: "min(78dvh, 720px)", overflow: "auto", background: "#fff", color: "#18334d", borderRadius: 20, boxShadow: "0 24px 70px rgba(0,0,0,.30)", padding: 16 }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 12 }}>
-          <div><strong style={{ display: "block", fontSize: 18 }}>Meta templates</strong><small style={{ opacity: .7 }}>{templates.length} production approved{inventory.sampleCount ? ` · ${inventory.sampleCount} Meta samples hidden` : ""}</small></div>
+          <div><strong style={{ display: "block", fontSize: 18 }}>Meta templates</strong><small style={{ opacity: .7 }}>{templates.length} production approved{inventory.sampleCount ? ` · ${inventory.sampleCount} Meta samples hidden` : ""}</small><a href="/admin/eatwell-readiness" style={{display:"inline-block",fontSize:12,fontWeight:700,color:"#246279",marginTop:5}}>Eat Well · live readiness →</a></div>
           <button type="button" aria-label="Close templates" onClick={() => setOpen(false)} style={{ width: 38, height: 38, borderRadius: 19, border: "1px solid rgba(15,23,42,.12)", background: "#f4f7f6", fontSize: 20, cursor: "pointer" }}>×</button>
         </div>
 
